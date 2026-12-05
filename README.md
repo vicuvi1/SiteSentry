@@ -11,18 +11,28 @@ A passive website security scanner with a clean web interface. It grades HTTPS, 
 ![Python](https://img.shields.io/badge/python-3.11%2B-blue)
 ![Dependencies](https://img.shields.io/badge/dependencies-zero-brightgreen)
 [![CodeQL](https://github.com/vicuvi1/SiteSentry/actions/workflows/codeql.yml/badge.svg)](https://github.com/vicuvi1/SiteSentry/actions/workflows/codeql.yml)
-![Tests](https://img.shields.io/badge/tests-103-brightgreen)
+![Tests](https://img.shields.io/badge/tests-105-brightgreen)
 ![License](https://img.shields.io/badge/license-MIT-lightgrey)
 
 **[🌐 Project page](https://vicuvi1.github.io/SiteSentry/)** · **[📊 Research: 100 popular sites scanned](https://vicuvi1.github.io/SiteSentry/research.html)** · **[📄 Live report: github.com (A+)](https://vicuvi1.github.io/SiteSentry/report-github.com.html)** · **[📄 Live report: example.com (D)](https://vicuvi1.github.io/SiteSentry/report-example.com.html)** · **[⚖️ Live comparison](https://vicuvi1.github.io/SiteSentry/compare-github-vs-example.html)**
 
 <sub>Made by <a href="https://github.com/vicuvi1"><b>Victor Barbuta</b></a></sub>
 
-<img src="docs/img/report-dark.png" alt="SiteSentry report showing an A+ grade, top priorities and a config generator" width="900">
+<img src="docs/img/baseline-review.png" alt="SiteSentry shows the before-and-after security header checks" width="900">
 
 </div>
 
 ---
+
+## Two-minute DevSecOps walkthrough
+
+SiteSentry's local fixture fixes four header checks, then introduces a missing cookie flag without changing the letter grade. The baseline gate catches the new issue and reports when a previously assessed check disappears.
+
+[Read the case study](docs/baseline-case-study.md) · [Open the interactive report](https://vicuvi1.github.io/SiteSentry/baseline-review.html)
+
+```bash
+python -m tools.review_baseline --html baseline-review.html
+```
 
 ## Introduction
 
@@ -173,7 +183,7 @@ sitesentry [target] [--serve] [--host HOST] [--port PORT] [--no-browser] [--allo
            [--html FILE] [--json FILE|-] [--csv FILE] [--no-color]
            [--compare SITE_A SITE_B] [--list FILE] [--workers N]
            [--ports] [--no-dns] [--timeout SECONDS]
-           [--fail-under GRADE] [--baseline FILE] [--fail-on-regression]
+           [--fail-under GRADE] [--baseline FILE] [--fail-on-regression] [--require-baseline-coverage]
 ```
 </details>
 
@@ -206,7 +216,7 @@ sitesentry/
 
 Design decisions:
 - **Zero dependencies.** Built on `http.client`, `ssl` and `socket`. The standard library can't query TXT or CAA records, so I wrote a **small DNS client** that builds query packets by hand and parses binary responses, including compression pointers and TCP fallback for truncated answers.
-- **Checks are pure functions** that take collected data and return `Finding` objects. 103 unit, end-to-end, regression and attack-driven security tests run without internet access: against hand-built DNS packets, a fake resolver, and a local, deliberately insecure web server.
+- **Checks are pure functions** that take collected data and return `Finding` objects. 105 unit, end-to-end, regression and attack-driven security tests run without internet access: against hand-built DNS packets, a fake resolver, and a local, deliberately insecure web server.
 - **Security tooling on itself.** Every push runs **CodeQL** (security-extended queries), **ruff** with bandit security rules, and **mypy**. Dependabot keeps CI and Docker dependencies current.
 - **It follows its own advice.** The web UI is served with a strict **nonce-based CSP**, `frame-ancestors 'none'`, `nosniff` and `no-referrer`. Scan data embedded in HTML reports is escaped so a malicious target can't inject script into your report, and a regression test checks this.
 

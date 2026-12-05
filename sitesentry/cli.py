@@ -7,6 +7,7 @@ import sys
 from pathlib import Path
 
 from . import __author__, __version__, report
+from .models import Status
 from .scanner import ScanError, scan
 
 GRADE_ORDER = ["F", "D", "C", "B", "A", "A+"]
@@ -53,7 +54,9 @@ def build_parser() -> argparse.ArgumentParser:
     c.add_argument("--fail-under", metavar="GRADE", choices=GRADE_ORDER,
                    help="exit with code 1 if the grade (or any grade, with --list) is below this")
     c.add_argument("--baseline", metavar="FILE", help="compare with an earlier --json report and show what changed")
-    c.add_argument("--fail-on-regression", action="store_true", help="with --baseline: exit 1 if any check got worse")
+    c.add_argument("--fail-on-regression", action="store_true", help="with --baseline: exit 1 on new or worsened issues")
+    c.add_argument("--require-baseline-coverage", action="store_true",
+                   help="with --baseline: exit 2 if any previously assessed check is now missing or informational")
 
     p.add_argument("--version", action="version", version=f"SiteSentry {__version__}, made by {__author__}")
     return p
@@ -61,6 +64,23 @@ def build_parser() -> argparse.ArgumentParser:
 
 def below(grade: str, required: str | None) -> bool:
     return bool(required) and GRADE_ORDER.index(grade) < GRADE_ORDER.index(required)  # type: ignore[arg-type]
+
+
+def valid_baseline(data: object) -> bool:
+    if not isinstance(data, dict) or type(data.get("score")) is not int or data.get("grade") not in GRADE_ORDER:
+        return False
+    findings = data.get("findings")
+    if not isinstance(findings, list) or not findings:
+        return False
+    seen: set[str] = set()
+    for finding in findings:
+        if not isinstance(finding, dict) or finding.get("status") not in tuple(Status):
+            return False
+        check_id = finding.get("check_id")
+        if not isinstance(check_id, str) or not check_id or check_id in seen:
+            return False
+        seen.add(check_id)
+    return True
 
 
 def run_bulk(args: argparse.Namespace) -> int:
@@ -134,6 +154,13 @@ def run_compare(args: argparse.Namespace) -> int:
 def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
 
+    if (args.fail_on_regression or args.require_baseline_coverage) and not args.baseline:
+        print("error: baseline gates require --baseline FILE", file=sys.stderr)
+        return 2
+    if args.baseline and (args.list or args.compare or args.serve):
+        print("error: --baseline requires a single-site scan", file=sys.stderr)
+        return 2
+
     if args.serve:
         from .web import serve
         serve(host=args.host, port=args.port, open_browser=not args.no_browser, timeout=args.timeout,
@@ -154,7 +181,7 @@ def main(argv: list[str] | None = None) -> int:
         except (OSError, ValueError) as exc:
             print(f"error: can't read baseline: {exc}", file=sys.stderr)
             return 2
-        if not (isinstance(baseline, dict) and isinstance(baseline.get("findings"), list)):
+        if not valid_baseline(baseline):
             print("error: the baseline must be a single-site report from `sitesentry <site> --json FILE` "
                   "(not a --list or --compare file)", file=sys.stderr)
             return 2
@@ -185,8 +212,11 @@ def main(argv: list[str] | None = None) -> int:
         from .diff import compare, to_text
         diff = compare(baseline, result)
         print(to_text(diff), file=sys.stderr if quiet else sys.stdout)
-        if args.fail_on_regression and diff.has_regressions:
-            print(f"  {len(diff.regressions)} check(s) regressed since the baseline.", file=sys.stderr)
+        if args.require_baseline_coverage and diff.lost_coverage:
+            print(f"  {len(diff.lost_coverage)} baseline check(s) could not be compared.", file=sys.stderr)
+            return 2
+        if args.fail_on_regression and diff.issue_count:
+            print(f"  {diff.issue_count} new or worsened issue(s) since the baseline.", file=sys.stderr)
             code = 1
     if below(result.grade, args.fail_under):
         if not quiet:

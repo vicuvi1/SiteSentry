@@ -61,9 +61,24 @@ class DiffTests(unittest.TestCase):
         self.assertEqual([c.check_id for c in d.improvements], ["headers.csp"])
         self.assertEqual([c.check_id for c in d.new_checks], ["cookies.secure"])
         self.assertTrue(d.has_regressions)
+        self.assertEqual(d.issue_count, 2)
         text = diff.to_text(d)
         self.assertIn("80 -> 70 (-10)", text)
         self.assertIn("PASS -> FAIL  HSTS", text)
+
+    def test_disappearing_or_informational_checks_are_reported_as_coverage_loss(self):
+        baseline = {"score": 80, "grade": "B", "findings": [
+            {"check_id": "headers.hsts", "status": "pass", "title": "HSTS"},
+            {"check_id": "dns.caa", "status": "warn"},
+            {"check_id": "cookies.none", "status": "info"},
+        ]}
+        current = ScanResult("t", "u", "now", 0.1, [f("headers.hsts", "H", Status.INFO, title="HSTS")])
+        result = diff.compare(baseline, current)
+        self.assertEqual([(c.check_id, c.after) for c in result.lost_coverage], [
+            ("headers.hsts", "info"), ("dns.caa", "missing"),
+        ])
+        self.assertEqual(result.issue_count, 0)
+        self.assertIn("Previously assessed checks unavailable", diff.to_text(result))
 
 
 class BulkTests(unittest.TestCase):
