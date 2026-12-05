@@ -180,6 +180,13 @@ class CliTests(unittest.TestCase):
         self.assertEqual(code, 2)
         self.assertIn("single-site report", err)
 
+    def test_baseline_with_duplicate_checks_is_rejected(self):
+        finding = {"check_id": "headers.csp", "status": "pass"}
+        path = self.tmp(json.dumps({"score": 70, "grade": "B", "findings": [finding, finding]}), ".json")
+        code, err = self.run_cli("example.test", "--baseline", path, "--fail-on-regression")
+        self.assertEqual(code, 2)
+        self.assertIn("single-site report", err)
+
     def test_list_with_unreachable_sites_does_not_pass(self):
         # Bug 8: --list --fail-under exited 0 when every site failed to scan.
         path = self.tmp("http://127.0.0.1:1/\nhttp://127.0.0.1:2/\n", ".txt")

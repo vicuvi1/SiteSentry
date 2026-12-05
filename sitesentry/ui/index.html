@@ -274,6 +274,7 @@ body.report #results{display:block;padding-top:30px}
 body.report .reveal,body.report .radar .area{animation:none}
 body.report.compare-report #view-compare{display:block!important}
 body.compare-report #view-compare .hero,body.compare-report [data-open]{display:none!important}
+.cmp-evidence{margin-top:8px;color:var(--muted);font-size:12px}.cmp-evidence summary{cursor:pointer}.cmp-evidence code{overflow-wrap:anywhere}
 body.compare-report #compare-results{padding-top:30px}  /* static reports render final state (print/PDF friendly) */
 
 @media (max-width:820px){
@@ -747,13 +748,14 @@ body.compare-report #compare-results{padding-top:30px}  /* static reports render
     return el;
   }
   const stIcon = s => s ? `<span class="st" title="${s}"><span class="ico ${s}">${ICONS[s]}</span><span class="txt">${s}</span></span>` : '<span class="st" style="color:var(--faint)" title="not checked">–</span>';
-  function renderCompare(a, b){
+  function renderCompare(a, b, labels){
+    const [labelA, labelB] = labels || [hostOf(a.final_url), hostOf(b.final_url)];
     const ca = categories(a), cb = categories(b);
     const win = a.score === b.score ? null : a.score > b.score ? "a" : "b";
     const card = (r, side) => `<div class="card vs-card reveal ${win === side ? "win" : ""}" style="--gc:${gradeColor(r.grade)}">
-        ${win === side ? '<span class="badge-win">Winner</span>' : ""}
+        ${win === side && !labels ? '<span class="badge-win">Winner</span>' : ""}
         <div class="ring">${ringSVG(r, 104, 10)}<div class="val"><b>${esc(r.grade)}</b><span><span data-count="${r.score}">${STATIC ? r.score : 0}</span>/100</span></div></div>
-        <div><div class="who">${esc(hostOf(r.final_url))}</div><div style="color:var(--muted);font-size:13.5px">${verdict(r.grade)}</div>
+        <div><div class="who">${esc(side === "a" ? labelA : labelB)}</div><div style="color:var(--muted);font-size:13.5px">${verdict(r.grade)}</div>
         <div class="pills" style="margin-top:10px"><span class="pill pass">${r.counts.pass} passed</span><span class="pill warn">${r.counts.warn} warn</span><span class="pill fail">${r.counts.fail} failed</span></div></div></div>`;
     const catKeys = [...new Set([...Object.keys(ca), ...Object.keys(cb)])].sort(catSort);
     const catRows = catKeys.map(k => { const x = ca[k], y = cb[k];
@@ -763,17 +765,24 @@ body.compare-report #compare-results{padding-top:30px}  /* static reports render
     const ids = [...new Set([...Object.keys(fa), ...Object.keys(fb)])];
     const rows = ids.map(id => ({id, t: (fa[id] || fb[id]).title, cat: (fa[id] || fb[id]).category, x: fa[id]?.status, y: fb[id]?.status}))
       .sort((p, q) => ((p.x === p.y) - (q.x === q.y)) || catSort(p.cat, q.cat));
+    const evidence = row => {
+      if (!labels || row.x === row.y) return "";
+      const entry = (label, f) => f ? `<p><strong>${esc(label)}</strong> · ${esc(f.detail)}
+        ${f.evidence ? `<br><code>${esc(f.evidence)}</code>` : ""}</p>` : "";
+      return `<details class="cmp-evidence"><summary>Observed evidence</summary>
+        ${entry(labelA, fa[row.id])}${entry(labelB, fb[row.id])}</details>`;
+    };
     const diffCount = rows.filter(r => r.x !== r.y).length;
     $("#compare-results").innerHTML = `
       <div class="vs-cards">${card(a, "a")}${card(b, "b")}</div>
       <div class="section-title reveal"><h3>Category by category</h3></div>
-      <div class="card reveal" style="overflow:hidden"><table class="cmp-table"><thead><tr><th>Category</th><th>${esc(hostOf(a.final_url))}</th><th>${esc(hostOf(b.final_url))}</th></tr></thead><tbody>${catRows}</tbody></table></div>
+      <div class="card reveal" style="overflow:hidden"><table class="cmp-table"><thead><tr><th>Category</th><th>${esc(labelA)}</th><th>${esc(labelB)}</th></tr></thead><tbody>${catRows}</tbody></table></div>
       <div class="section-title reveal"><h3>Check by check <span class="count">${diffCount} differ</span></h3>
         <div class="tabs"><button class="on" data-cmp="diff">Differences</button><button data-cmp="all">All checks</button></div></div>
-      <div class="card reveal" style="overflow:hidden"><table class="cmp-table" id="cmp-checks"><thead><tr><th>Check</th><th>${esc(hostOf(a.final_url))}</th><th>${esc(hostOf(b.final_url))}</th></tr></thead><tbody>
-        ${rows.map(r => `<tr class="${r.x !== r.y ? "diff-row" : "same"}"><td>${esc(r.t)}<div style="font-size:12px;color:var(--faint)">${esc(r.cat)}</div></td><td class="c">${stIcon(r.x)}</td><td class="c">${stIcon(r.y)}</td></tr>`).join("")}
+      <div class="card reveal" style="overflow:hidden"><table class="cmp-table" id="cmp-checks"><thead><tr><th>Check</th><th>${esc(labelA)}</th><th>${esc(labelB)}</th></tr></thead><tbody>
+        ${rows.map(r => `<tr class="${r.x !== r.y ? "diff-row" : "same"}"><td>${esc(r.t)}<div style="font-size:12px;color:var(--faint)">${esc(r.cat)}</div>${evidence(r)}</td><td class="c">${stIcon(r.x)}</td><td class="c">${stIcon(r.y)}</td></tr>`).join("")}
       </tbody></table></div>
-      <div class="actions" style="justify-content:center;margin-top:20px"><button class="btn ghost small" data-open="a">Full report: ${esc(hostOf(a.final_url))}</button><button class="btn ghost small" data-open="b">Full report: ${esc(hostOf(b.final_url))}</button></div>`;
+      <div class="actions" style="justify-content:center;margin-top:20px"><button class="btn ghost small" data-open="a">Full report: ${esc(labelA)}</button><button class="btn ghost small" data-open="b">Full report: ${esc(labelB)}</button></div>`;
     const box = $("#compare-results"); box.hidden = false; animateRings(box);
     const filt = mode => { $$("#cmp-checks tr.same").forEach(tr => tr.hidden = mode === "diff"); $$("[data-cmp]").forEach(x => x.classList.toggle("on", x.dataset.cmp === mode)); };
     $$("[data-cmp]").forEach(btn => btn.onclick = () => filt(btn.dataset.cmp)); filt(diffCount ? "diff" : "all");
@@ -810,9 +819,10 @@ body.compare-report #compare-results{padding-top:30px}  /* static reports render
   });
   if (COMPARE) {
     document.body.classList.add("report", "compare-report");
-    document.title = `SiteSentry: ${hostOf(COMPARE[0].final_url)} vs ${hostOf(COMPARE[1].final_url)}`;
+    document.title = window.__COMPARE_LABELS__ ? `SiteSentry: ${window.__COMPARE_LABELS__.join(' / ')}` :
+      `SiteSentry: ${hostOf(COMPARE[0].final_url)} vs ${hostOf(COMPARE[1].final_url)}`;
     $("#view-scan").hidden = true; $("#view-compare").hidden = false;
-    renderCompare(COMPARE[0], COMPARE[1]);
+    renderCompare(COMPARE[0], COMPARE[1], window.__COMPARE_LABELS__);
     return;
   }
   renderRecent();

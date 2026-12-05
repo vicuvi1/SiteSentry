@@ -27,10 +27,11 @@ def to_html(result: ScanResult) -> str:
     return ui_page().replace(PLACEHOLDER, f"<script>window.__SITESENTRY_REPORT__={data};</script>", 1)
 
 
-def to_compare_html(a: ScanResult, b: ScanResult) -> str:
+def to_compare_html(a: ScanResult, b: ScanResult, *, labels: tuple[str, str] | None = None) -> str:
     """Self-contained side-by-side comparison report."""
     data = json.dumps([a.to_dict(), b.to_dict()]).replace("<", "\\u003c")  # can't break out of <script>
-    return ui_page().replace(PLACEHOLDER, f"<script>window.__SITESENTRY_COMPARE__={data};</script>", 1)
+    names = json.dumps(labels).replace("<", "\\u003c")
+    return ui_page().replace(PLACEHOLDER, f"<script>window.__SITESENTRY_COMPARE__={data};window.__COMPARE_LABELS__={names};</script>", 1)
 
 
 def compare_console(a: ScanResult, b: ScanResult) -> str:

@@ -21,6 +21,8 @@ jobs:
         run: ruff check . --output-format github
       - name: Mypy (static types)
         run: mypy
+      - name: Verify the baseline hardening walkthrough
+        run: python -m tools.review_baseline
 
   test:
     runs-on: ${{ matrix.os }}
