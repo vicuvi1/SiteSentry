@@ -59,9 +59,9 @@ def compare(baseline: dict, current: ScanResult) -> Diff:
             continue
         change = Change(f.check_id, f.title, str(before.get("status")), after)
         (improvements if a > b else regressions).append(change)
-    for check_id, f in old.items():
-        if check_id not in current_ids and str(f.get("status")) in STATUS_RANK:
-            coverage.append(Change(check_id, str(f.get("title") or check_id), str(f["status"]), "missing"))
+    for check_id, previous in old.items():
+        if check_id not in current_ids and str(previous.get("status")) in STATUS_RANK:
+            coverage.append(Change(check_id, str(previous.get("title") or check_id), str(previous["status"]), "missing"))
     return Diff(int(baseline.get("score", 0)), current.score, str(baseline.get("grade", "?")), current.grade,
                 regressions, improvements, new_checks, coverage)
 
